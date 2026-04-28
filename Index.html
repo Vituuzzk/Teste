@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <title>Ponto Inteligente</title>
+  <style>
+    body {
+      font-family: Arial;
+      text-align: center;
+      background: #0f172a;
+      color: white;
+      padding: 20px;
+    }
+    button {
+      padding: 15px;
+      margin: 10px;
+      border: none;
+      border-radius: 10px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .entrada { background: #22c55e; }
+    .saida { background: #ef4444; }
+    .log {
+      margin-top: 20px;
+      background: #1e293b;
+      padding: 10px;
+      border-radius: 10px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>📲 Sistema de Ponto Inteligente</h1>
+
+  <button class="entrada" onclick="baterPonto('Entrada')">Bater Entrada</button>
+  <button class="saida" onclick="baterPonto('Saída')">Bater Saída</button>
+
+  <div class="log" id="log"></div>
+
+  <script>
+    function baterPonto(tipo) {
+      let agora = new Date().toLocaleString();
+
+      let registro = {
+        tipo: tipo,
+        hora: agora
+      };
+
+      // salva no "backup offline"
+      let dados = JSON.parse(localStorage.getItem("pontos")) || [];
+      dados.push(registro);
+      localStorage.setItem("pontos", JSON.stringify(dados));
+
+      mostrarLogs();
+      alert(tipo + " registrada!");
+    }
+
+    function mostrarLogs() {
+      let logDiv = document.getElementById("log");
+      let dados = JSON.parse(localStorage.getItem("pontos")) || [];
+
+      logDiv.innerHTML = "<h3>Registros:</h3>";
+
+      dados.forEach(p => {
+        logDiv.innerHTML += `<p>${p.tipo} - ${p.hora}</p>`;
+      });
+    }
+
+    // lembrete automático (simulação)
+    setInterval(() => {
+      let agora = new Date();
+      let hora = agora.getHours();
+      let minutos = agora.getMinutes();
+
+      if (hora === 8 && minutos === 0) {
+        alert("⚠️ Hora de bater o ponto (entrada)!");
+      }
+
+      if (hora === 17 && minutos === 0) {
+        alert("⚠️ Hora de bater o ponto (saída)!");
+      }
+    }, 60000);
+
+    // carrega registros ao abrir
+    mostrarLogs();
+  </script>
+
+</body>
+</html>

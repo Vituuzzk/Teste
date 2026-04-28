@@ -2,32 +2,56 @@
 <html lang="pt-br">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ponto Inteligente</title>
   <style>
     body {
-      font-family: Arial;
+      font-family: Arial, sans-serif;
       text-align: center;
       background: #0f172a;
       color: white;
       padding: 20px;
+      margin: 0;
     }
     button {
-      padding: 15px;
+      padding: 15px 25px;
       margin: 10px;
       border: none;
       border-radius: 10px;
       font-size: 16px;
       cursor: pointer;
+      transition: transform 0.1s ease;
     }
-    .entrada { background: #22c55e; }
-    .saida { background: #ef4444; }
+    button:active {
+      transform: scale(0.97);
+    }
+    .entrada { background: #22c55e; color: white; }
+    .saida { background: #ef4444; color: white; }
+    .limpar { background: #475569; color: white; margin-top: 20px; }
     .log {
       margin-top: 20px;
       background: #1e293b;
-      padding: 10px;
+      padding: 15px;
       border-radius: 10px;
-      max-height: 200px;
+      max-height: 250px;
       overflow-y: auto;
+      text-align: left;
+    }
+    .log p {
+      margin: 8px 0;
+      border-bottom: 1px solid #334155;
+      padding-bottom: 5px;
+    }
+    .proximo {
+      background: #334155;
+      padding: 8px;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-top: 15px;
+      display: inline-block;
+    }
+    h1 {
+      margin-top: 0;
     }
   </style>
 </head>
@@ -35,57 +59,152 @@
 
   <h1>📲 Sistema de Ponto Inteligente</h1>
 
-  <button class="entrada" onclick="baterPonto('Entrada')">Bater Entrada</button>
-  <button class="saida" onclick="baterPonto('Saída')">Bater Saída</button>
+  <button class="entrada" onclick="baterPonto('Entrada')">✅ Bater Entrada</button>
+  <button class="saida" onclick="baterPonto('Saída')">🏁 Bater Saída</button>
+  <button class="limpar" onclick="limparRegistros()">🗑️ Limpar todos os registros</button>
 
   <div class="log" id="log"></div>
+  <div class="proximo" id="proximoAviso"></div>
 
   <script>
+    // Constantes dos horários de lembrete (24h)
+    const HORARIO_ENTRADA = 8;   // 8:00
+    const HORARIO_SAIDA = 17;    // 17:00
+
+    // Variáveis para armazenar os timeouts e evitar múltiplos agendamentos
+    let timeoutEntrada = null;
+    let timeoutSaida = null;
+
+    // Função para bater o ponto
     function baterPonto(tipo) {
-      let agora = new Date().toLocaleString();
+      let agora = new Date();
+      let dataHoraStr = agora.toLocaleString('pt-BR', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+
+      // (Opcional) Evitar registrar dois pontos do mesmo tipo consecutivos
+      let dados = JSON.parse(localStorage.getItem("pontos")) || [];
+      if (dados.length > 0 && dados[dados.length - 1].tipo === tipo) {
+        alert(`⚠️ Você já registrou ${tipo} recentemente. Aguarde o próximo registro.`);
+        return;
+      }
 
       let registro = {
         tipo: tipo,
-        hora: agora
+        hora: dataHoraStr,
+        timestamp: agora.getTime() // para ordenação cronológica precisa
       };
 
-      // salva no "backup offline"
-      let dados = JSON.parse(localStorage.getItem("pontos")) || [];
       dados.push(registro);
       localStorage.setItem("pontos", JSON.stringify(dados));
 
       mostrarLogs();
-      alert(tipo + " registrada!");
+      alert(`✔️ ${tipo} registrada com sucesso às ${dataHoraStr}!`);
     }
 
+    // Mostrar registros (mais recentes no topo)
     function mostrarLogs() {
       let logDiv = document.getElementById("log");
       let dados = JSON.parse(localStorage.getItem("pontos")) || [];
 
-      logDiv.innerHTML = "<h3>Registros:</h3>";
+      if (dados.length === 0) {
+        logDiv.innerHTML = "<h3>📋 Registros:</h3><p>Nenhum registro ainda.</p>";
+        return;
+      }
 
-      dados.forEach(p => {
-        logDiv.innerHTML += `<p>${p.tipo} - ${p.hora}</p>`;
+      // Ordenar do mais recente para o mais antigo
+      let dadosOrdenados = [...dados].reverse();
+
+      let html = "<h3>📋 Registros (mais recentes primeiro):</h3>";
+      dadosOrdenados.forEach(p => {
+        html += `<p>🔹 ${p.tipo} — ${p.hora}</p>`;
       });
+      logDiv.innerHTML = html;
     }
 
-    // lembrete automático (simulação)
-    setInterval(() => {
+    // Limpar todos os registros
+    function limparRegistros() {
+      if (confirm("Tem certeza que deseja apagar TODOS os registros de ponto?")) {
+        localStorage.removeItem("pontos");
+        mostrarLogs();
+        alert("Registros apagados com sucesso.");
+      }
+    }
+
+    // Calcula o tempo (em ms) até o próximo horário especificado (hora, minuto=0)
+    function tempoAteProximoHorario(horaAlvo, minutoAlvo = 0) {
       let agora = new Date();
-      let hora = agora.getHours();
-      let minutos = agora.getMinutes();
+      let alvo = new Date();
+      alvo.setHours(horaAlvo, minutoAlvo, 0, 0); // segundos e ms zerados
 
-      if (hora === 8 && minutos === 0) {
-        alert("⚠️ Hora de bater o ponto (entrada)!");
+      if (alvo <= agora) {
+        // Se já passou, agenda para amanhã
+        alvo.setDate(alvo.getDate() + 1);
       }
+      return alvo.getTime() - agora.getTime();
+    }
 
-      if (hora === 17 && minutos === 0) {
-        alert("⚠️ Hora de bater o ponto (saída)!");
+    // Dispara o lembrete para um tipo específico ("Entrada" ou "Saída")
+    function dispararLembrete(tipo) {
+      alert(`⚠️ LEMBRETE: Hora de bater o ponto (${tipo})!`);
+      // Após o alerta, reagenda o próximo lembrete para o dia seguinte
+      if (tipo === "Entrada") {
+        agendarLembrete(HORARIO_ENTRADA, 0, "Entrada");
+      } else if (tipo === "Saída") {
+        agendarLembrete(HORARIO_SAIDA, 0, "Saída");
       }
-    }, 60000);
+    }
 
-    // carrega registros ao abrir
-    mostrarLogs();
+    // Agenda o lembrete para um horário específico
+    function agendarLembrete(hora, minuto, tipo) {
+      let tempoRestante = tempoAteProximoHorario(hora, minuto);
+      
+      // Limpa timeout anterior se existir
+      if (tipo === "Entrada" && timeoutEntrada) clearTimeout(timeoutEntrada);
+      if (tipo === "Saída" && timeoutSaida) clearTimeout(timeoutSaida);
+
+      const timeoutId = setTimeout(() => {
+        dispararLembrete(tipo);
+      }, tempoRestante);
+
+      // Armazena o timeout para possível cancelamento (mas não precisa cancelar)
+      if (tipo === "Entrada") timeoutEntrada = timeoutId;
+      if (tipo === "Saída") timeoutSaida = timeoutId;
+
+      // Atualiza texto do próximo lembrete
+      atualizarMsgProximoLembrete();
+    }
+
+    // Atualiza a mensagem exibindo quando será o próximo lembrete
+    function atualizarMsgProximoLembrete() {
+      let agora = new Date();
+      let proxEntrada = new Date();
+      proxEntrada.setHours(HORARIO_ENTRADA, 0, 0, 0);
+      if (proxEntrada <= agora) proxEntrada.setDate(proxEntrada.getDate() + 1);
+
+      let proxSaida = new Date();
+      proxSaida.setHours(HORARIO_SAIDA, 0, 0, 0);
+      if (proxSaida <= agora) proxSaida.setDate(proxSaida.getDate() + 1);
+
+      const formatarHora = (date) => date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      
+      let msg = `🔔 Próximo lembrete de ENTRADA: ${formatarHora(proxEntrada)} | ` +
+                `🚪 Próximo lembrete de SAÍDA: ${formatarHora(proxSaida)}`;
+      
+      let div = document.getElementById("proximoAviso");
+      if (div) div.innerText = msg;
+    }
+
+    // Inicialização: agenda os lembretes e carrega registros
+    function inicializar() {
+      agendarLembrete(HORARIO_ENTRADA, 0, "Entrada");
+      agendarLembrete(HORARIO_SAIDA, 0, "Saída");
+      mostrarLogs();
+    }
+
+    // Executa a inicialização quando a página carregar
+    inicializar();
   </script>
 
 </body>
